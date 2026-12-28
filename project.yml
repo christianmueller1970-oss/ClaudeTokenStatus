@@ -2,6 +2,7 @@
 name: ClaudeTokenStatus
 options:
   bundleIdPrefix: net.funkwelt
+  developmentLanguage: de
   deploymentTarget:
     macOS: "14.0"
 packages:
@@ -25,15 +26,19 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: net.funkwelt.ClaudeTokenStatus
         PRODUCT_NAME: ClaudeTokenStatus
-        MARKETING_VERSION: 0.1.0
-        CURRENT_PROJECT_VERSION: 1
+        MARKETING_VERSION: 0.2.0
+        CURRENT_PROJECT_VERSION: 2
         SWIFT_VERSION: "6.0"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Claude Token Status
+        INFOPLIST_KEY_NSHumanReadableCopyright: "© 2026 Christian Mueller, MIT-Lizenz"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         # Nur Menüleiste, kein Dock-Icon
         INFOPLIST_KEY_LSUIElement: YES
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.developer-tools
-        # Lokale Ad-hoc-Signatur, kein Sandbox (persönliche App)
+        # Ad-hoc-Signatur, damit jeder ohne Entwicklerkonto bauen kann. Developer ID und
+        # Hardened Runtime setzt nur scripts/release.sh. Keine Sandbox: Die App schreibt
+        # auf Wunsch ~/.claude/settings.json und liest status.json der Bridge.
         CODE_SIGN_STYLE: Manual
         CODE_SIGN_IDENTITY: "-"
         DEVELOPMENT_TEAM: ""
