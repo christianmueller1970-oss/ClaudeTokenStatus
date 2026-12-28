@@ -3,6 +3,29 @@
 Menüleisten-App für macOS, die den Verbrauch der Claude-Abo-Limits (Pro/Max) anzeigt:
 5-Stunden-Fenster und Wochenlimit, jeweils mit Reset-Countdown.
 
+Inoffizielles Projekt, nicht von Anthropic und nicht mit Anthropic verbunden.
+
+## Installieren
+
+Voraussetzungen: macOS 14 oder neuer, [Claude Code](https://code.claude.com/docs) mit Claude Pro oder Max.
+
+1. DMG vom [neusten Release](https://github.com/christianmueller1970-oss/ClaudeTokenStatus/releases/latest)
+   laden, öffnen und die App in den Ordner «Programme» ziehen.
+2. App starten, in der Menüleiste auf den Ring klicken und **Einstellungen …** öffnen.
+3. **Claude Code → Statuszeile einrichten**: trägt die Bridge in `~/.claude/settings.json` ein.
+   Vorher gibt es ein Backup daneben (`settings.json.bak-…`).
+4. Auf Wunsch **Start → Bei Anmeldung starten**.
+
+Die ersten Werte erscheinen nach der nächsten Antwort in Claude Code.
+
+Wichtig: Claude Code kennt nur eine Statuszeile. Eine bestehende wird erst nach Rückfrage ersetzt.
+
+## Deinstallieren
+
+1. In den Einstellungen **Statuszeile entfernen** wählen und den Autostart ausschalten.
+2. App beenden und löschen.
+3. Den Ordner `~/Library/Application Support/ClaudeTokenStatus` löschen.
+
 ## Funktionsweise
 
 ```
@@ -18,7 +41,13 @@ Claude Code ──stdin JSON──▶ claude-status-bridge ──atomar──▶
 Werte kommen nur, solange eine Claude-Code-Session läuft. Nutzung über claude.ai fliesst ins
 Limit ein, erscheint aber erst mit der nächsten Antwort in Claude Code.
 
-## Installieren
+## Datenschutz
+
+Die App baut keine Netzwerkverbindungen auf und braucht keine Zugangsdaten. Lokal
+gespeichert werden die Limits sowie Modell, Kontext, Kosten und ID der letzten Session
+(`status.json`), dazu die Einstellungen der App.
+
+## Selbst bauen
 
 Voraussetzungen: Xcode (App Store), [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`)
 
@@ -27,10 +56,7 @@ Voraussetzungen: Xcode (App Store), [XcodeGen](https://github.com/yonaskolb/Xcod
 ./install.sh --skip-tests       # ohne Tests
 ```
 
-Danach in der App unter **Einstellungen …**:
-
-- **Claude Code → Statuszeile einrichten**: trägt die Bridge in `~/.claude/settings.json` ein (mit Backup)
-- **Start → Bei Anmeldung starten**: Autostart per Anmeldeobjekt
+Danach die Statuszeile wie oben in der App einrichten.
 
 `install.sh` fasst `settings.json` nicht an. Für ein Update einfach erneut ausführen; die
 laufende App wird beendet und ersetzt, der Bridge-Pfad bleibt gleich.
@@ -47,7 +73,7 @@ export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 
 `install.sh` setzt das automatisch, wenn `xcode-select` noch auf die Command Line Tools zeigt.
 
-## Bauen (manuell)
+### Einzelne Schritte
 
 ```sh
 swift test                      # StatusCore-Tests
@@ -58,10 +84,14 @@ xcodebuild -project ClaudeTokenStatus.xcodeproj -scheme ClaudeTokenStatus \
 open .build/xcode/Build/Products/Debug/ClaudeTokenStatus.app
 ```
 
-## Statuszeile einrichten
+### Statuszeile von Hand eintragen
 
 In `~/.claude/settings.json` (vorher Backup):
 
 ```json
 "statusLine": { "type": "command", "command": "/Pfad/zu/claude-status-bridge" }
 ```
+
+## Lizenz
+
+[MIT](LICENSE)
