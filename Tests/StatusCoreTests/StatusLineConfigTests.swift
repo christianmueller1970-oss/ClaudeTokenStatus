@@ -84,4 +84,81 @@ struct StatusLineConfigTests {
         #expect(try Data(contentsOf: settings) == Data("{kaputt".utf8))
         #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path) == ["settings.json"])
     }
+
+    @Test("Symlink bleibt bestehen, das Ziel wird beschrieben, das Backup ist eine echte Kopie")
+    func installFollowsSymlink() throws {
+        let dir = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let target = dir.appendingPathComponent("dotfiles-settings.json")
+        let link = dir.appendingPathComponent("settings.json")
+        let original = Data(#"{"model":"opus"}"#.utf8)
+        try original.write(to: target)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
+
+        let backup = try #require(try StatusLineConfig.install(bridgePath: bridge, settingsURL: link))
+
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: link.path) == target.path)
+        #expect(try StatusLineConfig.state(ofSettings: Data(contentsOf: target), bridgePath: bridge) == .configured)
+        #expect(try fileType(backup) == .typeRegular)
+        #expect(try Data(contentsOf: backup) == original)
+    }
+
+    @Test("Symlink auf eine noch fehlende Datei bleibt bestehen")
+    func installFollowsDanglingSymlink() throws {
+        let dir = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let target = dir.appendingPathComponent("dotfiles/settings.json")
+        let link = dir.appendingPathComponent("settings.json")
+        // Relativer Link, wie ihn z. B. GNU Stow anlegt
+        try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: "dotfiles/settings.json")
+
+        #expect(try StatusLineConfig.install(bridgePath: bridge, settingsURL: link) == nil)
+        #expect(try fileType(link) == .typeSymbolicLink)
+        #expect(try StatusLineConfig.state(ofSettings: Data(contentsOf: target), bridgePath: bridge) == .configured)
+    }
+
+    @Test("Entfernen löscht nur unsere Statuszeile und legt ein Backup an")
+    func uninstallRemovesOwnEntry() throws {
+        let dir = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let settings = dir.appendingPathComponent("settings.json")
+        try Data(#"{"model":"opus"}"#.utf8).write(to: settings)
+        let now = Date(timeIntervalSince1970: 1_792_690_000)
+        let first = try #require(try StatusLineConfig.install(bridgePath: bridge, settingsURL: settings, now: now))
+        let installed = try Data(contentsOf: settings)
+
+        // Gleiche Sekunde: das erste Backup darf nicht im Weg sein
+        let second = try #require(try StatusLineConfig.uninstall(bridgePath: bridge, settingsURL: settings, now: now))
+
+        #expect(first != second)
+        #expect(try Data(contentsOf: second) == installed)
+        let object = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: settings)) as? [String: Any])
+        #expect(object["statusLine"] == nil)
+        #expect(object["model"] as? String == "opus")
+    }
+
+    @Test("Entfernen lässt eine fremde Statuszeile und eine fehlende Datei in Ruhe")
+    func uninstallKeepsOtherEntry() throws {
+        let dir = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let settings = dir.appendingPathComponent("settings.json")
+        #expect(try StatusLineConfig.uninstall(bridgePath: bridge, settingsURL: settings) == nil)
+
+        let other = Data(#"{"statusLine":{"type":"command","command":"alt"}}"#.utf8)
+        try other.write(to: settings)
+        #expect(try StatusLineConfig.uninstall(bridgePath: bridge, settingsURL: settings) == nil)
+        #expect(try Data(contentsOf: settings) == other)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path) == ["settings.json"])
+    }
+
+    private func makeTemporaryDirectory() throws -> URL {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("StatusLineConfigTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    private func fileType(_ url: URL) throws -> FileAttributeType? {
+        try FileManager.default.attributesOfItem(atPath: url.path)[.type] as? FileAttributeType
+    }
 }
