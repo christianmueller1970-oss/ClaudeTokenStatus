@@ -4,19 +4,20 @@ import Testing
 @Suite("Ort der App")
 struct AppLocationTests {
     @Test("DMG und App Translocation gelten als vorübergehend", arguments: [
-        "/Volumes/ClaudeTokenStatus 0.2.0/ClaudeTokenStatus.app",
-        "/private/var/folders/ab/xyz/T/AppTranslocation/1234-5678/d/ClaudeTokenStatus.app",
+        ("/Volumes/ClaudeTokenStatus 0.2.0/ClaudeTokenStatus.app", true),
+        ("/private/var/folders/ab/xyz/T/AppTranslocation/1234-5678/d/ClaudeTokenStatus.app", true),
+        ("/private/var/folders/ab/xyz/T/AppTranslocation/1234-5678/d/ClaudeTokenStatus.app", false),
     ])
-    func temporary(path: String) {
-        #expect(AppLocation.isTemporary(path))
+    func temporary(path: String, readOnly: Bool) {
+        #expect(AppLocation.isTemporary(path: path, isOnReadOnlyVolume: readOnly))
     }
 
-    @Test("Installierte und selbst gebaute Apps sind dauerhaft", arguments: [
+    @Test("Installierte Apps sind dauerhaft, auch auf einer externen SSD", arguments: [
         "/Applications/ClaudeTokenStatus.app",
         "/Users/test/Applications/ClaudeTokenStatus.app",
-        "/Users/test/Projekt/.build/xcode/Build/Products/Debug/ClaudeTokenStatus.app",
+        "/Volumes/SSD/Programme/ClaudeTokenStatus.app",
     ])
     func permanent(path: String) {
-        #expect(!AppLocation.isTemporary(path))
+        #expect(!AppLocation.isTemporary(path: path, isOnReadOnlyVolume: false))
     }
 }

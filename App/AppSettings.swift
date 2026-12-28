@@ -31,6 +31,6 @@ enum AppSettings {
 
     /// Aus dem DMG oder per App Translocation gestartet: Pfade ins Bundle sind nicht dauerhaft
     static var runsFromTemporaryLocation: Bool {
-        AppLocation.isTemporary(Bundle.main.bundlePath)
+        AppLocation.isTemporary(Bundle.main.bundleURL)
     }
 }
