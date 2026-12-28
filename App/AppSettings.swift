@@ -1,4 +1,5 @@
 import Foundation
+import StatusCore
 
 /// Schlüssel und Standardwerte in UserDefaults.
 enum AppSettings {
@@ -26,5 +27,10 @@ enum AppSettings {
 
     static var isInstalledInApplications: Bool {
         Bundle.main.bundlePath.hasPrefix("/Applications/")
+    }
+
+    /// Aus dem DMG oder per App Translocation gestartet: Pfade ins Bundle sind nicht dauerhaft
+    static var runsFromTemporaryLocation: Bool {
+        AppLocation.isTemporary(Bundle.main.bundleURL)
     }
 }

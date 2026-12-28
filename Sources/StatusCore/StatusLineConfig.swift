@@ -46,10 +46,16 @@ public enum StatusLineConfig {
     public static func installing(bridgePath: String, intoSettings data: Data?) throws -> Data {
         var settings = try data.map(object(from:)) ?? [:]
         settings["statusLine"] = ["type": "command", "command": command(forBridgeAt: bridgePath)]
-        return try JSONSerialization.data(
-            withJSONObject: settings,
-            options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        )
+        return try serialized(settings)
+    }
+
+    /// Neuer Dateiinhalt ohne `statusLine`, alle anderen Schlüssel unverändert.
+    /// - Returns: `nil`, wenn nicht unsere Bridge eingetragen ist; eine fremde Statuszeile bleibt stehen
+    public static func removing(bridgePath: String, fromSettings data: Data?) throws -> Data? {
+        guard let data, try state(ofSettings: data, bridgePath: bridgePath) == .configured else { return nil }
+        var settings = try object(from: data)
+        settings["statusLine"] = nil
+        return try serialized(settings)
     }
 
     /// Schreibt die Statuszeile in die Datei und legt vorher ein Backup daneben.
@@ -60,21 +66,66 @@ public enum StatusLineConfig {
         settingsURL: URL = defaultSettingsURL,
         now: Date = Date()
     ) throws -> URL? {
-        let fileManager = FileManager.default
-        let existing = fileManager.fileExists(atPath: settingsURL.path) ? try Data(contentsOf: settingsURL) : nil
+        let existing = try contents(of: settingsURL)
         // Erst den neuen Inhalt bauen: bei kaputtem JSON wird nichts angefasst
         let updated = try installing(bridgePath: bridgePath, intoSettings: existing)
+        return try replace(settingsURL, hasContents: existing != nil, with: updated, now: now)
+    }
 
+    /// Entfernt unsere Statuszeile wieder und legt vorher ein Backup daneben.
+    /// - Returns: Pfad des Backups, `nil` wenn es nichts zu entfernen gab
+    @discardableResult
+    public static func uninstall(
+        bridgePath: String,
+        settingsURL: URL = defaultSettingsURL,
+        now: Date = Date()
+    ) throws -> URL? {
+        guard let updated = try removing(bridgePath: bridgePath, fromSettings: contents(of: settingsURL)) else { return nil }
+        return try replace(settingsURL, hasContents: true, with: updated, now: now)
+    }
+
+    private static func contents(of url: URL) throws -> Data? {
+        FileManager.default.fileExists(atPath: url.path) ? try Data(contentsOf: url) : nil
+    }
+
+    /// Sichert die Datei und ersetzt ihren Inhalt atomar. Ist sie ein Symlink (z. B. aus einem
+    /// Dotfiles-Ordner), wird das Ziel beschrieben und gesichert, der Link selbst bleibt bestehen.
+    private static func replace(_ settingsURL: URL, hasContents: Bool, with data: Data, now: Date) throws -> URL? {
+        let fileManager = FileManager.default
+        let target = linkTarget(of: settingsURL)
         var backupURL: URL?
-        if existing != nil {
-            let url = settingsURL.appendingPathExtension("bak-\(backupStamp(now))")
-            try fileManager.copyItem(at: settingsURL, to: url)
+        if hasContents {
+            let url = freeBackupURL(for: settingsURL, now: now)
+            try fileManager.copyItem(at: target, to: url)
             backupURL = url
         } else {
-            try fileManager.createDirectory(at: settingsURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try fileManager.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
         }
-        try updated.write(to: settingsURL, options: .atomic)
+        try data.write(to: target, options: .atomic)
         return backupURL
+    }
+
+    /// Folgt Symlinks von Hand: `resolvingSymlinksInPath()` lässt Links auf noch fehlende Dateien stehen.
+    private static func linkTarget(of url: URL) -> URL {
+        var current = url
+        // Obergrenze gegen im Kreis zeigende Links
+        for _ in 0..<32 {
+            guard let destination = try? FileManager.default.destinationOfSymbolicLink(atPath: current.path) else { break }
+            current = URL(fileURLWithPath: destination, relativeTo: current.deletingLastPathComponent()).standardizedFileURL
+        }
+        return current
+    }
+
+    /// Zählt hoch, falls in derselben Sekunde schon ein Backup entstanden ist.
+    private static func freeBackupURL(for settingsURL: URL, now: Date) -> URL {
+        let base = settingsURL.appendingPathExtension("bak-\(backupStamp(now))")
+        var url = base
+        var number = 2
+        while FileManager.default.fileExists(atPath: url.path) {
+            url = URL(fileURLWithPath: "\(base.path)-\(number)")
+            number += 1
+        }
+        return url
     }
 
     /// Pfad unverändert, wenn er nur unkritische Zeichen enthält, sonst in einfachen Anführungszeichen.
@@ -91,6 +142,13 @@ public enum StatusLineConfig {
             throw ConfigError.notAnObject
         }
         return object
+    }
+
+    private static func serialized(_ settings: [String: Any]) throws -> Data {
+        try JSONSerialization.data(
+            withJSONObject: settings,
+            options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        )
     }
 
     private static func backupStamp(_ date: Date) -> String {

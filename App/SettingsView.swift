@@ -38,6 +38,7 @@ private struct LoginItemToggle: View {
 
     var body: some View {
         Toggle("Bei Anmeldung starten", isOn: Binding(get: { isEnabled }, set: update))
+            .disabled(AppSettings.runsFromTemporaryLocation && !isEnabled)
         if !AppSettings.isInstalledInApplications {
             Text("Tipp: Die App zuerst nach /Applications verschieben, sonst zeigt der Login-Start auf diesen Ort.")
                 .font(.caption)
@@ -66,7 +67,7 @@ private struct LoginItemToggle: View {
 private struct StatusLineSetupView: View {
     @State private var state: Result<StatusLineConfig.State, Error>?
     @State private var lastBackup: URL?
-    @State private var installError: String?
+    @State private var setupError: String?
     @State private var confirmReplace = false
 
     var body: some View {
@@ -83,8 +84,8 @@ private struct StatusLineSetupView: View {
                     .foregroundStyle(.secondary)
                     .textSelection(.enabled)
             }
-            if let installError {
-                Text(installError).font(.caption).foregroundStyle(.red)
+            if let setupError {
+                Text(setupError).font(.caption).foregroundStyle(.red)
             }
         }
         .onAppear(perform: refresh)
@@ -96,11 +97,17 @@ private struct StatusLineSetupView: View {
         case .success(.configured):
             Label("Statuszeile ist eingerichtet.", systemImage: "checkmark.circle.fill")
                 .foregroundStyle(.green)
+            Text("Vor dem Löschen der App die Statuszeile hier entfernen, sonst ruft Claude Code eine fehlende Datei auf.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Statuszeile entfernen") { uninstall(bridgePath) }
         case .success(.notConfigured):
             Text("Claude Code liefert die Limits nur an eine Statuszeile. Sie wird in ~/.claude/settings.json eingetragen, vorher gibt es ein Backup.")
                 .font(.callout)
                 .fixedSize(horizontal: false, vertical: true)
             Button("Statuszeile einrichten") { install(bridgePath) }
+                .disabled(AppSettings.runsFromTemporaryLocation)
         case .success(.otherCommand(let command)):
             Text("Eingetragen ist bereits eine andere Statuszeile:")
                 .font(.callout)
@@ -108,6 +115,7 @@ private struct StatusLineSetupView: View {
                 .font(.caption.monospaced())
                 .textSelection(.enabled)
             Button("Ersetzen …") { confirmReplace = true }
+                .disabled(AppSettings.runsFromTemporaryLocation)
                 .confirmationDialog("Bestehende Statuszeile ersetzen?", isPresented: $confirmReplace) {
                     Button("Ersetzen") { install(bridgePath) }
                 } message: {
@@ -120,7 +128,13 @@ private struct StatusLineSetupView: View {
         case nil:
             EmptyView()
         }
-        if !AppSettings.isInstalledInApplications {
+        if AppSettings.runsFromTemporaryLocation {
+            Label("Bitte die App zuerst in den Ordner «Programme» ziehen und von dort starten.",
+                  systemImage: "exclamationmark.triangle")
+                .font(.callout)
+                .foregroundStyle(.orange)
+                .fixedSize(horizontal: false, vertical: true)
+        } else if !AppSettings.isInstalledInApplications {
             Text("Hinweis: Die App liegt nicht in /Applications. Nach dem Verschieben die Statuszeile neu einrichten.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -137,11 +151,19 @@ private struct StatusLineSetupView: View {
     }
 
     private func install(_ bridgePath: String) {
+        change(failure: "Einrichten fehlgeschlagen") { try StatusLineConfig.install(bridgePath: bridgePath) }
+    }
+
+    private func uninstall(_ bridgePath: String) {
+        change(failure: "Entfernen fehlgeschlagen") { try StatusLineConfig.uninstall(bridgePath: bridgePath) }
+    }
+
+    private func change(failure: String, _ action: () throws -> URL?) {
         do {
-            lastBackup = try StatusLineConfig.install(bridgePath: bridgePath)
-            installError = nil
+            lastBackup = try action()
+            setupError = nil
         } catch {
-            installError = "Einrichten fehlgeschlagen: \(error.localizedDescription)"
+            setupError = "\(failure): \(error.localizedDescription)"
         }
         refresh()
     }
