@@ -4,7 +4,7 @@ Alle nennenswerten Änderungen an ClaudeTokenStatus. Format nach
 [Keep a Changelog](https://keepachangelog.com/de/1.1.0/),
 Versionierung nach [SemVer](https://semver.org/lang/de/).
 
-## [0.2.0] – unveröffentlicht
+## [0.2.0] – 2026-12-29
 
 Erste Version zum Herunterladen, signiert und von Apple notarisiert.
 
